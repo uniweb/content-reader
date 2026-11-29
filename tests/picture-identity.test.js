@@ -1,9 +1,10 @@
 /**
- * A stored picture's identity: `assetId`/`assetExt`, and a poster's and a
- * preview's pair, the reference a host resolves the picture by. content-writer
- * prints it after the picture (`![A loaf](…){assetId=… assetExt=jpg}`), so the
- * reader reads it back, and a section written out and read again is the same
- * section. The image node stays a closed model: any other name is dropped.
+ * A stored picture's identity: `assetId`/`assetExt`, and a poster's and a preview's pair, the
+ * reference a host resolves the picture by. It belongs to the address it stood beside, so it is
+ * never read from the text: an author who changes the address and leaves the braces would keep
+ * the old picture's identity, and a host would show the old picture. Whoever turns stored content
+ * into text keeps the identity beside it (a project's asset map, @uniweb/agent's `/section`), and
+ * a body parses the same in every version of the reader.
  */
 
 import { markdownToProseMirror } from '../src/index.js'
@@ -20,39 +21,31 @@ const imageIn = (node) => {
   return null
 }
 const image = (md) => imageIn(markdownToProseMirror(md))
+const identityKeys = (attrs) => Object.keys(attrs).filter((k) => /^asset|AssetId$|AssetExt$/.test(k))
 
 describe("a stored picture's identity", () => {
-  it('is read back as written', () => {
+  it('is not read from the text', () => {
     const { attrs } = image(`![A loaf](/static/asset/dist/${sha}/photo.jpg){assetId=${sha} assetExt=jpg}`)
-    expect(attrs).toMatchObject({ src: `/static/asset/dist/${sha}/photo.jpg`, alt: 'A loaf', assetId: sha, assetExt: 'jpg' })
+    expect(attrs).toMatchObject({ src: `/static/asset/dist/${sha}/photo.jpg`, alt: 'A loaf' })
+    expect(identityKeys(attrs)).toEqual([])
   })
 
-  it('is kept beside any address, which it does not have to match', () => {
-    const { attrs } = image(`![A loaf](https://cdn.test/photo.jpg){assetId=${sha} assetExt=jpg}`)
-    expect(attrs).toMatchObject({ src: 'https://cdn.test/photo.jpg', assetId: sha, assetExt: 'jpg' })
+  it('stays behind when an author changes the address and leaves the braces', () => {
+    const { attrs } = image(`![A new loaf](https://cdn.test/new-photo.jpg){assetId=${sha} assetExt=jpg}`)
+    expect(attrs.src).toBe('https://cdn.test/new-photo.jpg')
+    expect(identityKeys(attrs)).toEqual([])
   })
 
-  it("reads a video's poster pair and a document's preview pair", () => {
+  it("is not read for a video's poster or a document's preview either", () => {
     const video = image(`![Tour](/tour.mp4){role=video poster=/tour.jpg posterAssetId=${sha} posterAssetExt=jpg}`)
-    expect(video.attrs).toMatchObject({ role: 'video', poster: '/tour.jpg', posterAssetId: sha, posterAssetExt: 'jpg' })
+    expect(video.attrs).toMatchObject({ role: 'video', poster: '/tour.jpg' })
+    expect(identityKeys(video.attrs)).toEqual([])
     const doc = image(`![Menu](/menu.pdf){role=pdf preview=/menu.png previewAssetId=${sha} previewAssetExt=png}`)
-    expect(doc.attrs).toMatchObject({ role: 'pdf', preview: '/menu.png', previewAssetId: sha, previewAssetExt: 'png' })
+    expect(doc.attrs).toMatchObject({ role: 'pdf', preview: '/menu.png' })
+    expect(identityKeys(doc.attrs)).toEqual([])
   })
 
-  it('names none with a bare flag', () => {
-    const { attrs } = image('![A loaf](/photo.jpg){assetId assetExt}')
-    expect(attrs).not.toHaveProperty('assetId')
-    expect(attrs).not.toHaveProperty('assetExt')
-  })
-
-  it('leaves an image with none as it was', () => {
-    const { attrs } = image('![A loaf](/photo.jpg)')
-    expect(Object.keys(attrs).some((k) => /AssetId|AssetExt|^asset/.test(k))).toBe(false)
-  })
-
-  it('keeps the image a closed model: another name is still dropped', () => {
-    const { attrs } = image(`![A loaf](/photo.jpg){assetId=${sha} data-x=1}`)
-    expect(attrs).toHaveProperty('assetId', sha)
-    expect(attrs).not.toHaveProperty('data-x')
+  it('parses a body the same with the braces or without them', () => {
+    expect(markdownToProseMirror(`![A loaf](/photo.jpg){assetId=${sha} assetExt=jpg}`)).toEqual(markdownToProseMirror('![A loaf](/photo.jpg)'))
   })
 })
