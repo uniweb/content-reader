@@ -453,8 +453,23 @@ function parseInline(token, schema) {
             color,        // Icon color
             href,         // Clickable media — wraps the rendered media in a link
             target,       // …and its link target
+            // A stored picture's identity, the reference a host resolves it
+            // by (the schema's `assetId`/`assetExt`, and a poster's and a
+            // preview's pair). content-writer prints them, so they are read
+            // back: a section written out and read again is the same section.
+            assetId,
+            assetExt,
+            posterAssetId,
+            posterAssetExt,
+            previewAssetId,
+            previewAssetExt,
             ...otherAttrs
         } = token.attrs || {};
+        // An identity is a value; a bare `{assetId}` flag names none.
+        const identity = Object.fromEntries(
+            Object.entries({ assetId, assetExt, posterAssetId, posterAssetExt, previewAssetId, previewAssetExt })
+                .filter(([, v]) => typeof v === "string" && v !== ""),
+        );
 
         // Attribute role takes precedence over prefix role
         const finalRole = attrRole || role || "image";
@@ -500,6 +515,8 @@ function parseInline(token, schema) {
                     // Clickable media
                     ...(href && { href }),
                     ...(target && { target }),
+                    // A stored picture's identity, as content-writer prints it
+                    ...identity,
                     // EXACTLY these two, not "any other custom attribute" — the
                     // image node is a CLOSED content model, so `{data-x=1}` is
                     // tokenized and then dropped here. Neither of these is a
