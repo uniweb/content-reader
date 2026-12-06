@@ -8,7 +8,7 @@ import { parseInlineTokens } from "./inline.js";
 import { parseList } from "./lists.js";
 import { parseTable, readCaptionLine } from "./tables.js";
 import { latexToMathML } from "../math/index.js";
-import { parseAttributeString } from "./attributes.js";
+import { parseAttributeString, readAttributeString } from "./attributes.js";
 import { isLineBreakTag } from "./text.js";
 import { warn } from "./warnings.js";
 
@@ -144,18 +144,113 @@ function readAlertMarker(content) {
 }
 
 /**
- * Process code block info string (e.g., "json:tag-name")
+ * A fence's info string: its first word, and what follows it.
+ *
+ * The first word is the language, with a tag after a colon (```yaml:nav). It
+ * ends at a space or at a `{`, so ```js{4} names `js`. What follows is read
+ * only for a code block to show (`readCodeMeta`), never for a container, data
+ * or maths. ⛔ Until 2026-12-06 the whole info string was the language, split
+ * on its colons: ```js title="src/app.js" was a language no grammar has, drawn
+ * as plain text, and ```js title="Step 1: setup" a block tagged ` setup"`, read
+ * as data and drawn as nothing.
+ *
  * @param {string} info - Code block info string
- * @returns {Object} Language and optional tag
+ * @returns {{ language: string|null, tag: string|null, rest: string }}
  */
 function processCodeInfo(info) {
-    if (!info) return { language: null, tag: null };
+    if (!info) return { language: null, tag: null, rest: "" };
 
-    const parts = info.split(":");
+    const [, word, rest] = /^([^\s{]*)([\s\S]*)$/.exec(info.trim());
+    const parts = word.split(":");
     return {
         language: parts[0] || null,
         tag: parts[1] || null,
+        rest: rest.trim(),
     };
+}
+
+/** Lines counted from 1: single lines and ranges, `2,4-6`. */
+const LINE_RANGES = /^\s*\d+(?:\s*-\s*\d+)?(?:\s*,\s*\d+(?:\s*-\s*\d+)?)*\s*$/;
+
+/** What a code block to show reads after its language — each a string, kept as written. */
+const CODE_ATTRIBUTES = ["title", "filename", "highlight"];
+
+/**
+ * One piece of what follows a fence's language: a `{…}` group, a `name=value`
+ * pair (the value in double or single quotes, braces, or bare), a quoted string,
+ * or a bare word. Quotes are honoured inside a group, so a `}` in a quoted title
+ * does not end it.
+ */
+const META_PIECE =
+    /\{((?:"[^"]*"|'[^']*'|[^}"'])*)\}|([A-Za-z_][\w-]*)=(?:"([^"]*)"|'([^']*)'|\{([^}]*)\}|(\S+))|"[^"]*"|'[^']*'|\S+/g;
+
+/**
+ * What a code block to show reads after its language: a title, a file's name,
+ * and the lines to highlight. Written as Uniweb's attribute block, or as other
+ * tools write them — the same three either way:
+ *
+ *     ```js {title="src/app.js" highlight="2,4-6"}
+ *     ```js title="src/app.js" {2,4-6}       Docusaurus, Starlight, rehype-pretty-code
+ *
+ * A `{…}` holding only line numbers and ranges is the lines to highlight, kept
+ * without its spaces (`{1, 4-6}` is `1,4-6`). Anything else — another tool's
+ * `showLineNumbers`, `live` or `ins={3}` — is left out and named, so the block
+ * keeps its language and is drawn as code. The first of each attribute counts;
+ * two `highlight`s are both kept.
+ *
+ * ⛔ Nothing is read from the code itself. A `// highlight-next-line` comment
+ * (Docusaurus) is code: a block keeps its text as written, and a page showing
+ * that comment shows it.
+ *
+ * @param {string} rest - The info string after its first word
+ * @param {string} fence - The fence's opening line, to name in a note
+ * @returns {Object} The attributes read; none when nothing is
+ */
+function readCodeMeta(rest, fence) {
+    const attrs = {};
+    const leftOut = [];
+    const take = (name, value) => {
+        const text = String(value ?? "").trim();
+        if (name === "highlight") {
+            if (!LINE_RANGES.test(text)) return leftOut.push(`${name}=${value}`);
+            const lines = text.replace(/\s+/g, "");
+            attrs.highlight = attrs.highlight ? `${attrs.highlight},${lines}` : lines;
+        } else if (!text) {
+            leftOut.push(`${name}=""`);
+        } else if (attrs[name] === undefined) {
+            attrs[name] = text;
+        } else {
+            leftOut.push(`${name}=${value}`);
+        }
+    };
+
+    for (const piece of rest.matchAll(META_PIECE)) {
+        const [whole, group, name, double, single, braced, bare] = piece;
+        if (group !== undefined) {
+            if (LINE_RANGES.test(group)) {
+                take("highlight", group);
+                continue;
+            }
+            const { attrs: read, unread } = readAttributeString(group);
+            for (const [key, value] of Object.entries(read)) {
+                if (CODE_ATTRIBUTES.includes(key) && typeof value === "string") take(key, value);
+                else leftOut.push(value === true ? key : key === "id" ? `#${value}` : `${key}=${value}`);
+            }
+            leftOut.push(...unread);
+        } else if (name !== undefined && CODE_ATTRIBUTES.includes(name)) {
+            take(name, double ?? single ?? braced ?? bare);
+        } else {
+            leftOut.push(whole);
+        }
+    }
+
+    if (leftOut.length) {
+        const words = leftOut.map((word) => `\`${word}\``).join(", ");
+        warn(
+            `${words} ${leftOut.length > 1 ? "are" : "is"} left out of ${fence}: a code block reads a title, a filename and the lines to highlight`,
+        );
+    }
+    return attrs;
 }
 
 /**
@@ -473,7 +568,13 @@ function parseBlock(token, schema) {
     }
 
     if (token.type === "code") {
-        const { language, tag } = processCodeInfo(token.lang);
+        const { language, tag, rest } = processCodeInfo(token.lang);
+        const fence = `\`\`\`${token.lang || ""}`;
+        // Only a code block to show reads what follows its language; on data,
+        // maths or a concept block it is named and left out.
+        const nothingAfter = () => {
+            if (rest) warn(`\`${rest}\` is left out of ${fence}: only a code block to show reads what follows its language`);
+        };
         const rawText = cleanCodeText(token.text);
         // A code block to show keeps its code as written: marked has already
         // taken the fence's own indentation (and an indented block's four
@@ -521,6 +622,7 @@ function parseBlock(token, schema) {
         // math library. A `:<id>` suffix (e.g. ```math:einstein) labels
         // the equation for numbered cross-refs via <EquationRef>.
         if (language === "math") {
+            nothingAfter();
             const latex = rawText;
             return {
                 type: "math_display",
@@ -558,6 +660,7 @@ function parseBlock(token, schema) {
         // DATA and returns null for anything that is not JSON or YAML. Prose is
         // not data, so it does not belong there; leave that function alone.
         if (language === "md" && tag) {
+            nothingAfter();
             return {
                 type: "concept_block",
                 attrs: { tag },
@@ -567,6 +670,7 @@ function parseBlock(token, schema) {
 
         // Tagged blocks become dataBlocks (structured data, not code for display)
         if (tag) {
+            nothingAfter();
             const parsedData = parseCodeBlockData(rawText, language);
             if (parsedData !== null) {
                 // Successfully parsed - it's a dataBlock.
@@ -594,10 +698,11 @@ function parseBlock(token, schema) {
             };
         }
 
-        // Untagged code block - for display with syntax highlighting
+        // Untagged code block - for display with syntax highlighting, with the
+        // title, file name and lines to highlight its info string gives.
         return {
             type: "codeBlock",
-            attrs: { language },
+            attrs: { language, ...(rest && readCodeMeta(rest, fence)) },
             content: [{ type: "text", text: codeText }],
         };
     }

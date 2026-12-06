@@ -318,3 +318,94 @@ describe("a fence read as data loses only the indentation every line has", () =>
     expect(node.attrs.data).toEqual({ a: 1, b: { c: 2 } });
   });
 });
+
+describe("what a code block reads after its language", () => {
+  const read = (fence, body = "const a = 1\nrun(a)") => {
+    const notes = [];
+    const doc = markdownToProseMirror(`${fence}\n${body}\n\`\`\``, { onWarning: (m) => notes.push(m) });
+    return { node: doc.content[0], notes };
+  };
+
+  test("Uniweb's attribute block gives a title and the lines to highlight", () => {
+    const { node, notes } = read('```js {title="src/app.js" highlight="2,4-6"}');
+    expect(node).toEqual({
+      type: "codeBlock",
+      attrs: { language: "js", title: "src/app.js", highlight: "2,4-6" },
+      content: [{ type: "text", text: "const a = 1\nrun(a)" }],
+    });
+    expect(notes).toEqual([]);
+  });
+
+  test("the title and line list other tools write give the same node", () => {
+    // Docusaurus, Starlight's Expressive Code and rehype-pretty-code all write these.
+    const theirs = read('```js title="src/app.js" {2,4-6}');
+    expect(theirs.node).toEqual(read('```js {title="src/app.js" highlight="2,4-6"}').node);
+    expect(theirs.notes).toEqual([]);
+    expect(read("```js title='src/app.js'").node.attrs).toEqual({ language: "js", title: "src/app.js" });
+  });
+
+  test("a line list is kept without its spaces, and two of them are both kept", () => {
+    expect(read("```js {1, 4, 7-8}").node.attrs.highlight).toBe("1,4,7-8");
+    expect(read('```js {2} highlight="5-6"').node.attrs.highlight).toBe("2,5-6");
+  });
+
+  test("the language ends at a brace, as VitePress writes it", () => {
+    expect(read("```js{4}").node.attrs).toEqual({ language: "js", highlight: "4" });
+  });
+
+  test("a file's name is read too", () => {
+    expect(read('```js filename="app.js"').node.attrs).toEqual({ language: "js", filename: "app.js" });
+  });
+
+  test("a title holding a colon stays a code block with its language", () => {
+    // ⛔ Until 2026-12-06 the info string was split on its colons: this was a
+    // block tagged ` setup"`, read as data, and drawn as nothing.
+    const { node } = read('```js title="Step 1: setup"');
+    expect(node.type).toBe("codeBlock");
+    expect(node.attrs).toEqual({ language: "js", title: "Step 1: setup" });
+  });
+
+  test("what a code block doesn't read is left out and named, and the language stays", () => {
+    const { node, notes } = read('```js title="a.js" showLineNumbers ins={3-4} live');
+    expect(node.attrs).toEqual({ language: "js", title: "a.js" });
+    expect(notes).toEqual([
+      '`showLineNumbers`, `ins={3-4}`, `live` are left out of ```js title="a.js" showLineNumbers ins={3-4} live: a code block reads a title, a filename and the lines to highlight',
+    ]);
+  });
+
+  test("an unquoted line list in the attribute block keeps its first line and names the rest", () => {
+    // A comma ends an unquoted value in an attribute block, so the list needs
+    // quotes there — or braces of its own.
+    const { node, notes } = read("```js {highlight=2,4-6}");
+    expect(node.attrs).toEqual({ language: "js", highlight: "2" });
+    expect(notes[0]).toMatch(/^`4-6` is left out/);
+  });
+
+  test("a highlight that is not a line list is left out and named", () => {
+    const { node, notes } = read('```js {highlight="the loop"}');
+    expect(node.attrs).toEqual({ language: "js" });
+    expect(notes[0]).toMatch(/^`highlight=the loop` is left out/);
+  });
+
+  test("a comment naming lines to highlight is code, kept as written", () => {
+    const body = "// highlight-next-line\nconst a = 1";
+    const { node } = read("```js", body);
+    expect(node.content[0].text).toBe(body);
+    expect(node.attrs).toEqual({ language: "js" });
+  });
+
+  test("CONTROL — a container's params are its own, not a code block's", () => {
+    const { node, notes } = read("```@Alert{type=warning}", "Careful.");
+    expect(node.type).toBe("inset_block");
+    expect(notes).toEqual([]);
+  });
+
+  test("data and maths read nothing after their language, and say so", () => {
+    const data = read('```yaml:nav title="x"', "- a: 1");
+    expect(data.node).toEqual({ type: "dataBlock", attrs: { tag: "nav", language: "yaml", data: [{ a: 1 }] } });
+    expect(data.notes).toEqual([
+      '`title="x"` is left out of ```yaml:nav title="x": only a code block to show reads what follows its language',
+    ]);
+    expect(read("```math {2}", "x^2").node.type).toBe("math_display");
+  });
+});

@@ -56,7 +56,9 @@
  * Neither raised anything. An author got a component with the wrong params and
  * no indication why. Widening the accepted syntax is the cheap fix; the
  * alternative — detecting and reporting an unconsumed remainder — is a bigger
- * change to a parser five tokenizers share.
+ * change to a parser five tokenizers share. `readAttributeString` reports it,
+ * for a caller that names what it leaves out (a code fence's attribute block);
+ * the others still read what they can.
  *
  * The separator is tight ON PURPOSE: `[=:]` must follow the key immediately.
  * Allowing `{note : warning}` would make a pair and two boolean flags
@@ -78,11 +80,26 @@
  * @returns {Object} Parsed attributes object
  */
 export function parseAttributeString(attrString) {
+  return readAttributeString(attrString).attrs
+}
+
+/**
+ * The same reading, and what it could not read: each stretch of the string that
+ * no attribute took, split where pairs are split (whitespace and commas), in the
+ * order written. For a caller that names what it left out rather than dropping
+ * it silently — `{highlight=2,4-6}` reads `highlight` as `2`, and `4-6` is left.
+ *
+ * @param {string} attrString - The attribute string (without curly braces)
+ * @returns {{ attrs: Object, unread: string[] }}
+ */
+export function readAttributeString(attrString) {
   if (!attrString || typeof attrString !== 'string') {
-    return {}
+    return { attrs: {}, unread: [] }
   }
 
   const attrs = {}
+  const unread = []
+  const leftOver = (text) => unread.push(...text.split(/[\s,]+/).filter(Boolean))
 
   // Regex to match different attribute patterns.
   // Handles: key="value", key='value', key=value, key:value, #id, boolean.
@@ -96,9 +113,12 @@ export function parseAttributeString(attrString) {
   const pattern =
     /(?:((?:\.[a-zA-Z_][\w-]*)+|[a-zA-Z_][\w-]*)[=:](?:"([^"]*)"|'([^']*)'|([^\s},]+))|#([a-zA-Z_][\w-]*)|((?:\.[a-zA-Z_][\w-]*)+|[a-zA-Z_][\w-]*)(?=[\s,}]|$))/g
 
+  let at = 0
   let match
   while ((match = pattern.exec(attrString)) !== null) {
     const [, key, quotedDouble, quotedSingle, unquoted, idName, booleanKey] = match
+    leftOver(attrString.slice(at, match.index))
+    at = match.index + match[0].length
 
     if (key) {
       // key=value attribute
@@ -111,8 +131,9 @@ export function parseAttributeString(attrString) {
       attrs[booleanKey] = true
     }
   }
+  leftOver(attrString.slice(at))
 
-  return attrs
+  return { attrs, unread }
 }
 
 /**

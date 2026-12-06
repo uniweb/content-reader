@@ -355,11 +355,20 @@ const baseNodes = {
     // through `dataBlock` and no entry reached the only branch that emits this.
     // A corpus that covers a construct does not necessarily cover the FALLBACK
     // that construct degrades to. `codeBlockTagged*` below close it.
+    //
+    // `title` is the words above the block, a file's name or "Terminal";
+    // `filename` the file the code is from; `highlight` the lines to mark,
+    // counted from 1 (`2,4-6`). Each a string, as the fence gave it
+    // (`parser/block.js`, `readCodeMeta`), and none of them reaches markup but
+    // as text or as numbers a renderer reads. `title` and `highlight` declared
+    // 2026-12-06.
     codeBlock: {
         attrs: {
             language: { default: null },
             tag: { default: null },
             filename: { default: null },
+            title: { default: null },
+            highlight: { default: null },
         },
         content: "text*",
         marks: "", // No marks (formatting) allowed inside code blocks
