@@ -364,6 +364,13 @@ describe("what a code block reads after its language", () => {
     expect(read('```js title="a=b"').node.attrs).toEqual({ language: "js", title: "a=b" });
   });
 
+  test("CONTROL — an `=` after the colon is the tag's, as it always was", () => {
+    expect(read("```yaml:a=b", "x: 1").node).toEqual({
+      type: "dataBlock",
+      attrs: { tag: "a=b", language: "yaml", data: { x: 1 } },
+    });
+  });
+
   test("a line list is kept without its spaces, and two of them are both kept", () => {
     expect(read("```js {1, 4, 7-8}").node.attrs.highlight).toBe("1,4,7-8");
     expect(read('```js {2} highlight="5-6"').node.attrs.highlight).toBe("2,5-6");

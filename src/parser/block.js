@@ -148,8 +148,9 @@ function readAlertMarker(content) {
  *
  * The first word is the language, with a tag after a colon (```yaml:nav). It
  * ends at a space or at a `{`, so ```js{4} names `js`. A first word holding
- * `=` is no language: it is the first of what follows, on a block that has none
- * (``` title="Output"). What follows is read only for a code block to show
+ * `=` before any colon is no language: it is the first of what follows, on a
+ * block that has none (``` title="Output"); after a colon it is the tag's, as
+ * it always was. What follows is read only for a code block to show
  * (`readCodeMeta`), never for a container, data or maths. ⛔ Until 2026-12-06 the whole info string was the language, split
  * on its colons: ```js title="src/app.js" was a language no grammar has, drawn
  * as plain text, and ```js title="Step 1: setup" a block tagged ` setup"`, read
@@ -163,7 +164,10 @@ function processCodeInfo(info) {
 
     const trimmed = info.trim();
     const [, word, rest] = /^([^\s{]*)([\s\S]*)$/.exec(trimmed);
-    if (word.includes("=")) return { language: null, tag: null, rest: trimmed };
+    const equals = word.indexOf("=");
+    if (equals !== -1 && !word.slice(0, equals).includes(":")) {
+        return { language: null, tag: null, rest: trimmed };
+    }
     const parts = word.split(":");
     return {
         language: parts[0] || null,
