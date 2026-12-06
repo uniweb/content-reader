@@ -326,8 +326,8 @@ describe("what a code block reads after its language", () => {
     return { node: doc.content[0], notes };
   };
 
-  test("Uniweb's attribute block gives a title and the lines to highlight", () => {
-    const { node, notes } = read('```js {title="src/app.js" highlight="2,4-6"}');
+  test("a title and the lines to highlight follow the language, each a name and its value", () => {
+    const { node, notes } = read('```js title="src/app.js" highlight="2,4-6"');
     expect(node).toEqual({
       type: "codeBlock",
       attrs: { language: "js", title: "src/app.js", highlight: "2,4-6" },
@@ -336,12 +336,32 @@ describe("what a code block reads after its language", () => {
     expect(notes).toEqual([]);
   });
 
-  test("the title and line list other tools write give the same node", () => {
-    // Docusaurus, Starlight's Expressive Code and rehype-pretty-code all write these.
-    const theirs = read('```js title="src/app.js" {2,4-6}');
-    expect(theirs.node).toEqual(read('```js {title="src/app.js" highlight="2,4-6"}').node);
-    expect(theirs.notes).toEqual([]);
+  test("the spellings other tools write give the same node, and so does an attribute block", () => {
+    // Docusaurus, Starlight's Expressive Code and rehype-pretty-code write the
+    // first; an author used to a picture's `{…}` may write the second.
+    const ours = read('```js title="src/app.js" highlight="2,4-6"').node;
+    for (const fence of ['```js title="src/app.js" {2,4-6}', '```js {title="src/app.js" highlight="2,4-6"}']) {
+      const { node, notes } = read(fence);
+      expect(node).toEqual(ours);
+      expect(notes).toEqual([]);
+    }
     expect(read("```js title='src/app.js'").node.attrs).toEqual({ language: "js", title: "src/app.js" });
+  });
+
+  test("an unquoted line list is read whole", () => {
+    expect(read("```js highlight=2,4-6").node.attrs.highlight).toBe("2,4-6");
+  });
+
+  test("a block with no language starts with its title", () => {
+    for (const fence of ['``` title="Step 1: run it"', '```title="Step 1: run it"', '``` {title="Step 1: run it"}']) {
+      const { node, notes } = read(fence);
+      expect(node.attrs).toEqual({ language: null, title: "Step 1: run it" });
+      expect(notes).toEqual([]);
+    }
+  });
+
+  test("CONTROL — an `=` in a value leaves the language as it is", () => {
+    expect(read('```js title="a=b"').node.attrs).toEqual({ language: "js", title: "a=b" });
   });
 
   test("a line list is kept without its spaces, and two of them are both kept", () => {
@@ -373,7 +393,7 @@ describe("what a code block reads after its language", () => {
     ]);
   });
 
-  test("an unquoted line list in the attribute block keeps its first line and names the rest", () => {
+  test("in an attribute block, an unquoted line list keeps its first line and names the rest", () => {
     // A comma ends an unquoted value in an attribute block, so the list needs
     // quotes there — or braces of its own.
     const { node, notes } = read("```js {highlight=2,4-6}");

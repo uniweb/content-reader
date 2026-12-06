@@ -147,9 +147,10 @@ function readAlertMarker(content) {
  * A fence's info string: its first word, and what follows it.
  *
  * The first word is the language, with a tag after a colon (```yaml:nav). It
- * ends at a space or at a `{`, so ```js{4} names `js`. What follows is read
- * only for a code block to show (`readCodeMeta`), never for a container, data
- * or maths. ⛔ Until 2026-12-06 the whole info string was the language, split
+ * ends at a space or at a `{`, so ```js{4} names `js`. A first word holding
+ * `=` is no language: it is the first of what follows, on a block that has none
+ * (``` title="Output"). What follows is read only for a code block to show
+ * (`readCodeMeta`), never for a container, data or maths. ⛔ Until 2026-12-06 the whole info string was the language, split
  * on its colons: ```js title="src/app.js" was a language no grammar has, drawn
  * as plain text, and ```js title="Step 1: setup" a block tagged ` setup"`, read
  * as data and drawn as nothing.
@@ -160,7 +161,9 @@ function readAlertMarker(content) {
 function processCodeInfo(info) {
     if (!info) return { language: null, tag: null, rest: "" };
 
-    const [, word, rest] = /^([^\s{]*)([\s\S]*)$/.exec(info.trim());
+    const trimmed = info.trim();
+    const [, word, rest] = /^([^\s{]*)([\s\S]*)$/.exec(trimmed);
+    if (word.includes("=")) return { language: null, tag: null, rest: trimmed };
     const parts = word.split(":");
     return {
         language: parts[0] || null,
@@ -186,11 +189,13 @@ const META_PIECE =
 
 /**
  * What a code block to show reads after its language: a title, a file's name,
- * and the lines to highlight. Written as Uniweb's attribute block, or as other
- * tools write them — the same three either way:
+ * and the lines to highlight, each a `name="value"` pair. That is how they are
+ * written (content-writer), and the spellings other tools write read the same:
  *
- *     ```js {title="src/app.js" highlight="2,4-6"}
+ *     ```js title="src/app.js" highlight="2,4-6"
  *     ```js title="src/app.js" {2,4-6}       Docusaurus, Starlight, rehype-pretty-code
+ *     ```js{2}                               VitePress
+ *     ```js {title="src/app.js"}             an attribute block, as a picture takes
  *
  * A `{…}` holding only line numbers and ranges is the lines to highlight, kept
  * without its spaces (`{1, 4-6}` is `1,4-6`). Anything else — another tool's

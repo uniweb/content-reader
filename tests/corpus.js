@@ -23,10 +23,12 @@ export const CORPUS = {
   orderedList: '1. one\n2. two\n',
   looseList: '- para one\n\n- para two\n',
   codeBlock: '```js\nconst x = 1\n```\n',
-  // What a code block reads after its language, in both spellings: Uniweb's
-  // attribute block, and the title and line list other tools write.
-  codeBlockTitled: '```js {title="src/app.js" filename="app.js" highlight="2"}\nconst x = 1\nrun(x)\n```\n',
+  // What a code block reads after its language: as it is written, as other
+  // tools write it, in an attribute block, and on a block with no language.
+  codeBlockTitled: '```js title="src/app.js" filename="app.js" highlight="2"\nconst x = 1\nrun(x)\n```\n',
   codeBlockTitledAsOthersWrite: '```js title="src/app.js" {1,2}\nconst x = 1\nrun(x)\n```\n',
+  codeBlockTitledInAnAttributeBlock: '```js {title="src/app.js" highlight="2"}\nconst x = 1\nrun(x)\n```\n',
+  codeBlockTitledWithNoLanguage: '``` title="Output"\nok\n```\n',
   // A TAGGED fence is a `dataBlock`, not a `codeBlock` — a separate emitted type
   // that escaped the inventory entirely until 2026-07-29 because no corpus entry
   // produced one. Both spellings, since the reader dispatches on the tag.
