@@ -273,6 +273,38 @@ describe("Basic Markdown Parsing", () => {
     expect(mark.attrs.href).toBe("https://e.com/a_(b_(c))");
     expect(mark.attrs.target).toBeUndefined();
   });
+
+  // CommonMark's other spelling of a destination, `<…>`, holds what the bare one can't: a space, a
+  // quote, an unbalanced parenthesis. A file named as people name files (`education logo hat.jpg`)
+  // has no other spelling, and it is what content-writer writes for one. Until 2026-12-09 our
+  // pattern knew only the bare form: marked read a bracketed address right but left its attribute
+  // block in the text as words, and one without a space matched as bare, brackets and all.
+  test("an image address in angle brackets holds spaces and keeps its attributes", () => {
+    const doc = markdownToProseMirror('![](</media/a b.jpg> "Caption"){role=banner}');
+    expect(doc.content[0]).toEqual({
+      type: "image",
+      attrs: { src: "/media/a b.jpg", caption: "Caption", alt: null, role: "banner" },
+    });
+  });
+
+  test("a link address in angle brackets holds spaces and keeps its attributes", () => {
+    const doc = markdownToProseMirror("[Plan](</files/Lesson Plans.zip>){target=_blank}");
+    const mark = doc.content[0].content[0].marks[0];
+    expect(mark.attrs).toMatchObject({ href: "/files/Lesson Plans.zip", target: "_blank" });
+  });
+
+  test("a bracketed address loses its brackets and its escapes", () => {
+    expect(hrefOf("[x](</a\\<b\\>c>)")).toBe("/a<b>c");
+    expect(hrefOf("[x](</a(b>)")).toBe("/a(b");
+    expect(hrefOf("[x](</O'Brien>)")).toBe("/O'Brien");
+  });
+
+  test("a prefix is read inside the brackets", () => {
+    const button = markdownToProseMirror("[Go](<button:/a b>)").content[0].content[0].marks[0];
+    expect(button).toMatchObject({ type: "button", attrs: { href: "/a b" } });
+    const icon = markdownToProseMirror("![x](<icon:/i/a b.svg>)").content[0].content[0];
+    expect(icon.attrs).toMatchObject({ src: "/i/a b.svg", role: "icon" });
+  });
 });
 
 describe("Extended Syntax", () => {

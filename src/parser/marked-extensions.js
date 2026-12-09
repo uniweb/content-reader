@@ -33,11 +33,20 @@ import { createPretitleExtension } from './pretitle.js'
 // disambiguators); the deeper case degrades to correct-href/no-attrs rather than
 // to a truncation.
 //
-// Two known gaps remain, NOT addressed here because both need handling in the
-// tokenizer body rather than the pattern: the `<…>` destination form (the angle
-// brackets are kept literally in the href) and backslash escaping (`\(` stays
-// `\(`). Neither truncates any more.
-const DESTINATION = String.raw`(?:[^()"'\s]|\([^()\s]*\))+`
+// The other spelling CommonMark gives a destination is `<…>`: anything but a line break or an
+// unescaped `<` or `>`, so an address holding a space, a quote or an unbalanced parenthesis can be
+// written. `destinationOf` takes the brackets off and reads its backslash escapes. ⛔ Until
+// 2026-12-09 the pattern knew only the bare form: a bracketed address fell through to marked, which
+// read it right but left its attribute block in the text as words, and one with no space in it
+// matched as bare, brackets and all. One gap remains: a backslash escape in a bare destination
+// (`\(` stays `\(`), which content-writer never writes.
+const DESTINATION = String.raw`<(?:[^<>\n\\]|\\.)*>|(?!<)(?:[^()"'\s]|\([^()\s]*\))+`
+
+/** A destination as written, read: a bracketed one without its brackets and its escapes. */
+function destinationOf(written) {
+  if (!written.startsWith('<')) return written
+  return written.slice(1, -1).replace(/\\([!-/:-@[-`{-~])/g, '$1')
+}
 
 // A title, as CommonMark spells one: in double quotes, in single quotes or in parentheses. It holds
 // the other quotes as they are, and its own where a backslash escapes them (`titleOf` reads it), so
@@ -115,7 +124,7 @@ export function createImageExtension() {
         type: 'image',
         raw,
         text: alt || '',
-        href,
+        href: destinationOf(href),
         title: titleOf(double, single, parenthesized),
         attrs, // Extended: parsed attributes
       }
@@ -158,7 +167,7 @@ export function createLinkExtension() {
         type: 'link',
         raw,
         text,
-        href,
+        href: destinationOf(href),
         title: titleOf(double, single, parenthesized),
         attrs, // Extended: parsed attributes
         // Tokenize the label. A link label is inline content, not a string —
