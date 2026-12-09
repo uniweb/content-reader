@@ -488,6 +488,28 @@ describe("Curly Brace Attributes", () => {
     });
   });
 
+  // A title holds the other quotes as they are, and its own where a backslash escapes them, as in
+  // CommonMark. A title holding an apostrophe once failed the pattern, and the attribute block after
+  // it was left in the text, with the picture inside a paragraph.
+  test.each([
+    ['an apostrophe in double quotes', `![Plate](./plate.svg "The observatory's clock"){author="Drawn for the book"}`, "The observatory's clock"],
+    ['double quotes in single quotes', `![Plate](./plate.svg 'The "regulator", 1874'){author="Drawn for the book"}`, 'The "regulator", 1874'],
+    ['a quote escaped by a backslash', String.raw`![Plate](./plate.svg "The \"regulator\", 1874"){author="Drawn for the book"}`, 'The "regulator", 1874'],
+    ['in parentheses', `![Plate](./plate.svg (The observatory's clock)){author="Drawn for the book"}`, "The observatory's clock"],
+    ['a backslash that escapes nothing', String.raw`![Plate](./plate.svg "C:\plates\one"){author="Drawn for the book"}`, String.raw`C:\plates\one`],
+  ])("a title with %s keeps the picture's attributes", (_, markdown, caption) => {
+    const result = markdownToProseMirror(markdown);
+    expect(result.content).toEqual([
+      { type: "image", attrs: expect.objectContaining({ src: "./plate.svg", alt: "Plate", caption, author: "Drawn for the book" }) },
+    ]);
+  });
+
+  test("a link's title with an apostrophe keeps the link's attributes", () => {
+    const result = markdownToProseMirror(`[The plate](/plate.svg "The observatory's clock"){download}`);
+    const link = result.content[0].content[0].marks.find((mark) => mark.type === "link");
+    expect(link.attrs).toEqual(expect.objectContaining({ href: "/plate.svg", title: "The observatory's clock", download: true }));
+  });
+
   test("parses video with poster attribute", () => {
     const markdown = "![Intro Video](./intro.mp4){role=video poster=./poster.jpg autoplay muted loop}";
     const result = markdownToProseMirror(markdown);

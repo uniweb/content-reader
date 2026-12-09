@@ -39,14 +39,32 @@ import { createPretitleExtension } from './pretitle.js'
 // `\(`). Neither truncates any more.
 const DESTINATION = String.raw`(?:[^()"'\s]|\([^()\s]*\))+`
 
+// A title, as CommonMark spells one: in double quotes, in single quotes or in parentheses. It holds
+// the other quotes as they are, and its own where a backslash escapes them (`titleOf` reads it), so
+// `"The observatory's clock"` is a title. The pattern was `["']([^"']*)["']`, which refused a title
+// holding either quote: the image or link then failed the pattern, and marked's own tokenizer, which
+// knows no `{…}`, left its attribute block in the text as words — `![a](x.svg "Plate 1, the
+// observatory's clock"){author="…"}` lost its credit and was no longer a picture of its own.
+// Captures three groups, one per spelling, of which one is set.
+const TITLE = String.raw`"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|\(((?:[^()\\]|\\.)*)\)`
+
+/**
+ * A title's text from the pattern's three groups: a backslash before an ASCII punctuation character
+ * escapes it, as in CommonMark, and is dropped; any other backslash is text.
+ */
+function titleOf(double, single, parenthesized) {
+  const title = double ?? single ?? parenthesized
+  return title ? title.replace(/\\([!-/:-@[-`{-~])/g, '$1') : null
+}
+
 const PATTERNS = {
   // Image: ![alt](src "title"){attrs}
-  // Captures: alt, src, title (optional), attrs (optional)
-  image: new RegExp(String.raw`^!\[([^\]]*)\]\((${DESTINATION})(?:\s+["']([^"']*)["'])?\)(?:\{([^}]*)\})?`),
+  // Captures: alt, src, the title (three groups, TITLE), attrs (optional)
+  image: new RegExp(String.raw`^!\[([^\]]*)\]\((${DESTINATION})(?:\s+(?:${TITLE}))?\)(?:\{([^}]*)\})?`),
 
   // Link: [text](href "title"){attrs}
-  // Captures: text, href, title (optional), attrs (optional)
-  link: new RegExp(String.raw`^\[([^\]]+)\]\((${DESTINATION})(?:\s+["']([^"']*)["'])?\)(?:\{([^}]*)\})?`),
+  // Captures: text, href, the title (three groups, TITLE), attrs (optional)
+  link: new RegExp(String.raw`^\[([^\]]+)\]\((${DESTINATION})(?:\s+(?:${TITLE}))?\)(?:\{([^}]*)\})?`),
 
   // Span (bracketed span): [text]{attrs}
   // Pandoc-style bracketed spans - text with attributes but no href
@@ -88,7 +106,7 @@ export function createImageExtension() {
       const match = PATTERNS.image.exec(src)
       if (!match) return
 
-      const [raw, alt, href, title, attrString] = match
+      const [raw, alt, href, double, single, parenthesized, attrString] = match
 
       // Parse attributes from curly braces
       const attrs = attrString ? parseAttributeString(attrString) : {}
@@ -98,7 +116,7 @@ export function createImageExtension() {
         raw,
         text: alt || '',
         href,
-        title: title || null,
+        title: titleOf(double, single, parenthesized),
         attrs, // Extended: parsed attributes
       }
     },
@@ -131,7 +149,7 @@ export function createLinkExtension() {
       const match = PATTERNS.link.exec(src)
       if (!match) return
 
-      const [raw, text, href, title, attrString] = match
+      const [raw, text, href, double, single, parenthesized, attrString] = match
 
       // Parse attributes from curly braces
       const attrs = attrString ? parseAttributeString(attrString) : {}
@@ -141,7 +159,7 @@ export function createLinkExtension() {
         raw,
         text,
         href,
-        title: title || null,
+        title: titleOf(double, single, parenthesized),
         attrs, // Extended: parsed attributes
         // Tokenize the label. A link label is inline content, not a string —
         // `[*Sense*](/x)` has to come out italic-and-linked, per CommonMark.
