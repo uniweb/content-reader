@@ -299,6 +299,30 @@ describe("Basic Markdown Parsing", () => {
     expect(hrefOf("[x](</O'Brien>)")).toBe("/O'Brien");
   });
 
+  test("a link around a span keeps its attributes", () => {
+    // `[[Apply]{accent}](/apply){target=_blank}`: content-writer writes a link around a span so. The
+    // label held no bracket until 2026-12-09, and marked read the span but left `{target=_blank}` as text.
+    const doc = markdownToProseMirror("[[Click here]{class=highlight}](https://x.ca/r){target=_blank} now");
+    expect(doc.content[0].content).toEqual([
+      {
+        type: "text",
+        text: "Click here",
+        marks: [
+          { type: "span", attrs: { class: "highlight" } },
+          { type: "link", attrs: { href: "https://x.ca/r", title: null, target: "_blank" } },
+        ],
+      },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  test("a link whose text holds a bracket keeps its attributes", () => {
+    const targetOf = (md) => markdownToProseMirror(md).content[0].content.map((n) => [n.text, n.marks?.[0]?.attrs?.target]);
+    expect(targetOf("[see \\[1](/x){target=_blank}")).toEqual([["see ", "_blank"], ["[", "_blank"], ["1", "_blank"]]);
+    expect(targetOf("[a \\] b](/x){target=_blank}")).toEqual([["a ", "_blank"], ["]", "_blank"], [" b", "_blank"]]);
+    expect(targetOf("[a [b] c](/x){target=_blank}")).toEqual([["a [b] c", "_blank"]]);
+  });
+
   test("a prefix is read inside the brackets", () => {
     const button = markdownToProseMirror("[Go](<button:/a b>)").content[0].content[0].marks[0];
     expect(button).toMatchObject({ type: "button", attrs: { href: "/a b" } });

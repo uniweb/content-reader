@@ -73,7 +73,13 @@ const PATTERNS = {
 
   // Link: [text](href "title"){attrs}
   // Captures: text, href, the title (three groups, TITLE), attrs (optional)
-  link: new RegExp(String.raw`^\[([^\]]+)\]\((${DESTINATION})(?:\s+(?:${TITLE}))?\)(?:\{([^}]*)\})?`),
+  // The text may hold an escaped character and a bracketed pair, a span's among them,
+  // `[[Apply]{accent}](/apply){target=_blank}`, as content-writer writes a link around one. ⛔ Until
+  // 2026-12-09 it held only `[`, never a pair or an escaped `]`, so such a link fell through to
+  // marked, which leaves the link's `{…}` in the text as words.
+  link: new RegExp(
+    String.raw`^\[((?:\\.|[^\[\]\\]|\[(?:\\.|[^\[\]\\])*\](?:\{[^}]*\})?)+)\]\((${DESTINATION})(?:\s+(?:${TITLE}))?\)(?:\{([^}]*)\})?`,
+  ),
 
   // Span (bracketed span): [text]{attrs}
   // Pandoc-style bracketed spans - text with attributes but no href
