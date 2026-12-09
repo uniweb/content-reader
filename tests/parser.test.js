@@ -1051,3 +1051,26 @@ describe('divider attribute spelling', () => {
     expect(a.attrs).toEqual(b.attrs)
   })
 })
+
+// marked hands a block extension's `start` the paragraph from its second character, so a match at its
+// index 0 is mid-line. Until 2026-12-09 the pretitle, divider and math blocks answered 0 there, and
+// split the paragraph: `x#> label` read as "x" and a label, and an escaped `\#> label` as a backslash.
+describe("a block's syntax inside a paragraph's line is text", () => {
+  const blocks = (md) => markdownToProseMirror(md).content.map((b) => b.type);
+  const text = (md) => markdownToProseMirror(md).content[0].content.map((n) => n.text).join("");
+
+  test.each(["x#> label", "x---{.wide}", "x$$ y"])("%j is one paragraph", (md) => {
+    expect(blocks(md)).toEqual(["paragraph"]);
+    expect(text(md)).toBe(md);
+  });
+
+  test("an escaped block start is the paragraph's text", () => {
+    expect(text("\\#> not a label")).toBe("#> not a label");
+    expect(text("\\$$ not math")).toBe("$$ not math");
+  });
+
+  test("each still opens a block of its own", () => {
+    expect(blocks("#> Label\n# Title")).toEqual(["heading", "heading"]);
+    expect(blocks("Para\n\n---{.wide}\n\n$$\nx^2\n$$")).toEqual(["paragraph", "divider", "math_display"]);
+  });
+});

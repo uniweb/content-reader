@@ -44,13 +44,12 @@ export function createBlockMathExtension() {
   return {
     name: 'mathBlock',
     level: 'block',
-    // Only signal a block match when $$ opens a block (position 0 of the
-    // remaining source). Returning a mid-source index here would make
-    // marked's block lexer treat the $$ as a block boundary and split a
-    // paragraph that happens to contain inline $$...$$.
-    start(src) {
-      return src.startsWith('$$') ? 0 : undefined
-    },
+    // No `start`. marked calls a block extension's `start` only to cut a paragraph short, at the index
+    // it returns, and hands it the paragraph from its SECOND character. So a `0` cut after the first
+    // one: `x#> label` read as "x" and a label, and an escaped `\#> label` as a backslash and a label.
+    // ⛔ Until 2026-12-09 each of these blocks returned `0` where its pattern matched, on the belief
+    // that it saw a block's own start. The tokenizer still runs where every block starts; as before,
+    // none of these interrupts a paragraph at a later line.
     tokenizer(src) {
       if (!src.startsWith('$$')) return
       const m = BLOCK_DISPLAY.exec(src)

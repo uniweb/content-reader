@@ -36,18 +36,12 @@ export function createDividerExtension() {
   return {
     name: 'dividerBlock',
     level: 'block',
-    // Pre-filter on the FULL pattern, not on the leading character.
-    //
-    // A cheap `/^ {0,3}[-*_]/` looks equivalent and is not: `*` and `_` open
-    // emphasis and `-` opens list items, so it returns 0 for a large share of
-    // ordinary prose. Returning 0 tells marked's block lexer a block may begin
-    // here, and it splits the paragraph — which broke emphasis inside link
-    // labels and nested formatting the moment it was tried. The math block
-    // carries a comment about exactly this hazard; the pre-filter is where it
-    // bites, not the tokenizer.
-    start(src) {
-      return BREAK_WITH_ATTRS.test(src) ? 0 : undefined
-    },
+    // No `start`. marked calls a block extension's `start` only to cut a paragraph short, at the index
+    // it returns, and hands it the paragraph from its SECOND character. So a `0` cut after the first
+    // one: `x#> label` read as "x" and a label, and an escaped `\#> label` as a backslash and a label.
+    // ⛔ Until 2026-12-09 each of these blocks returned `0` where its pattern matched, on the belief
+    // that it saw a block's own start. The tokenizer still runs where every block starts; as before,
+    // none of these interrupts a paragraph at a later line.
     tokenizer(src) {
       const m = BREAK_WITH_ATTRS.exec(src)
       if (!m) return // no attribute block → leave it to marked's `hr`
