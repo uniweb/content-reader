@@ -29,6 +29,15 @@ const SOFT_BREAK = /[ \t]*\n[ \t]*/g;
  * @param {Array} nodes - ProseMirror inline nodes, in order
  * @returns {Array}
  */
+/** Schemes whose address has no `//`, written as an image's address rather than as a role prefix. */
+const ADDRESS_SCHEMES = new Set(["data", "blob", "mailto", "tel", "about", "javascript"]);
+
+/** An image address's role prefix (`icon` of `icon:./logo.svg`), or null. */
+function rolePrefix(href) {
+    const m = /^([A-Za-z][A-Za-z0-9-]*):(?!\/\/)/.exec(href);
+    return m && !ADDRESS_SCHEMES.has(m[1].toLowerCase()) ? m[1] : null;
+}
+
 function afterLineBreaks(nodes) {
     return nodes.flatMap((node, i) => {
         if (i === 0 || node.type !== "text" || nodes[i - 1].type !== "hardBreak") return [node];
@@ -419,11 +428,15 @@ function parseInline(token, schema) {
             role = "icon";
             src = null;
         }
-        // Find the first colon to handle role:url format correctly (e.g., icon:path/to/file.svg)
-        else if (token.href.includes(":") && !token.href.startsWith("http")) {
-            const colonIndex = token.href.indexOf(":");
-            role = token.href.substring(0, colonIndex);
-            src = token.href.substring(colonIndex + 1);
+        // A role prefix, `icon:path/to/file.svg`: a word before a colon, never an address's own
+        // scheme. `data:` holds a picture in its address, which the vocabulary admits (a starter's
+        // SVG), and `mailto:` or `scheme://` is an address; a colon later in a path is the path's.
+        // ⛔ Until 2026-12-09 any colon outside an `http` address made a role, so
+        // `![](data:image/png;base64,…)` read as role "data" with the address "image/png;base64,…".
+        else if (rolePrefix(token.href)) {
+            const prefix = rolePrefix(token.href);
+            role = prefix;
+            src = token.href.substring(prefix.length + 1);
         } else {
             src = token.href;
         }

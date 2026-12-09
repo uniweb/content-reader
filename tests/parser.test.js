@@ -1074,3 +1074,23 @@ describe("a block's syntax inside a paragraph's line is text", () => {
     expect(blocks("Para\n\n---{.wide}\n\n$$\nx^2\n$$")).toEqual(["paragraph", "divider", "math_display"]);
   });
 });
+
+// A role prefix is a word before a colon. Until 2026-12-09 any colon outside an `http` address made
+// one, so a picture held in a `data:` address lost its scheme to a role named "data".
+describe("an image address's role prefix", () => {
+  const image = (md) => markdownToProseMirror(md).content[0].attrs ?? markdownToProseMirror(md).content[0].content[0].attrs;
+
+  test("a data: address is the picture's address", () => {
+    expect(image("![](data:image/png;base64,iVBORw0KGgo=)")).toMatchObject({ src: "data:image/png;base64,iVBORw0KGgo=", role: "image" });
+  });
+
+  test("an address with a scheme or a colon in its path is kept whole", () => {
+    expect(image("![](ftp://files.example.org/a.png)")).toMatchObject({ src: "ftp://files.example.org/a.png", role: "image" });
+    expect(image("![](</files/Report: 2020.png>)")).toMatchObject({ src: "/files/Report: 2020.png", role: "image" });
+  });
+
+  test("a word before a colon is still a role", () => {
+    expect(image("![Logo](icon:./logo.svg)")).toMatchObject({ src: "./logo.svg", role: "icon" });
+    expect(image("![Demo](video:./demo.mp4)")).toMatchObject({ src: "./demo.mp4", role: "video" });
+  });
+});
