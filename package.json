@@ -9,6 +9,9 @@
     "./math": "./src/math/index.js",
     "./vocabulary": "./src/vocabulary.js"
   },
+  "files": [
+    "src"
+  ],
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
